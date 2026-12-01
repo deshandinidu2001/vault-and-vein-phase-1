@@ -15,7 +15,7 @@ const mint = {
   treatment: "Heated", origin: "Sri Lanka", description: "A test fixture.", price_lkr: 125000,
   is_published: true, is_sample: false, is_featured: false, certified: false, tint: "#227744", collections: [],
 }
-const customer = { first_name: "Example", last_name: "Customer", email: "buyer@example.test" }
+const customer = { first_name: "Example", last_name: "Customer", email: "buyer@example.test", payment_mode: "sandbox", payment_merchant: "000000" }
 
 before(async () => {
   const migrations = new URL("../prisma/migrations/", import.meta.url)
@@ -53,7 +53,7 @@ async function reserve(ids, token = randomUUID(), shipping = 500, buyer = custom
 }
 
 async function event(order, code, payment = randomUUID(), amount = order.total_lkr) {
-  const { rows } = await db.query("select public.apply_payment($1, $2, $3, $4) as accepted", [order.id, amount, payment, code])
+  const { rows } = await db.query("select public.apply_merchant_payment($1, $2, $3, $4, 'sandbox', '000000') as accepted", [order.id, amount, payment, code])
   return rows[0].accepted
 }
 
@@ -275,4 +275,88 @@ test("admin validates editable listing values before database writes", () => {
   assert.equal(productInput.safeParse({ ...mint, status: "reserved" }).success, false)
   assert.equal(productInput.safeParse({ ...mint, collections: ["Invalid collection"] }).success, false)
   assert.equal(productInput.safeParse({ ...mint, cut: "Marquise", collections: ["estate-stones"] }).success, true)
+})
+
+test("verified payment queues one itemized receipt and isolates sender and merchant privileges", async () => {
+  const { deliverNext, receiptMessage } = await import("../workers/receipts/index.mjs")
+  const { default: nodemailer } = await import("nodemailer")
+  const product = await stone()
+  const order = await reserve([product.id])
+  const count = async () => (await db.query("select count(*)::int as n from public.payment_receipts where order_id=$1",[order.id])).rows[0].n
+  for (const [mode, merchant] of [["live","000000"],["sandbox","different"]]) {
+    const result = await db.query("select public.apply_merchant_payment($1,$2,'reference','2',$3,$4) as ok",
+      [order.id,order.total_lkr,mode,merchant])
+    assert.equal(result.rows[0].ok,false)
+  }
+  await event(order, "0")
+  assert.equal(await count(),0)
+  await event(order, "2")
+  await event(order, "2")
+  assert.equal(await count(),1)
+  await db.query("update public.payment_receipts set next_attempt=now()+interval '1 day' where order_id<>$1",[order.id])
+  await db.exec("set role vault_receipt_sender")
+  const env = { RECEIPT_FROM: "shop@example.test", RECEIPT_SANDBOX_TO: "sink@example.test" }
+  try {
+    await assert.rejects(db.query("select customer from public.orders"), /permission denied/)
+    await assert.rejects(deliverNext(db,{ sendMail: async () => { throw new Error("offline") } },env), /offline/)
+    assert.equal(await deliverNext(db,{},env),false)
+  } finally { await db.exec("reset role") }
+  await db.query("update public.payment_receipts set next_attempt=now() where order_id=$1",[order.id])
+  const mail = nodemailer.createTransport({streamTransport:true,buffer:true})
+  await db.exec("set role vault_receipt_sender")
+  try {
+    await deliverNext(db,{sendMail: async message => {
+      const result = await mail.sendMail(message)
+      assert.deepEqual(result.envelope.to,["sink@example.test"])
+      assert.match(message.text,/Mint Stone/)
+      assert.ok(message.text.includes(order.id))
+      assert.match(message.text,/125,500/)
+      assert.equal(await deliverNext(db,mail,env),false)
+    }},env)
+    assert.equal(await deliverNext(db,mail,env),false)
+  } finally { await db.exec("reset role") }
+  const live = {order:order.id,email:customer.email,mode:"live",paidAt:new Date(),items:[],total:0,shipping:0}
+  assert.equal(receiptMessage(live,env).to.address, customer.email)
+  assert.throws(()=>receiptMessage({...live,email:"a@example.test,b@example.test"},env))
+})
+
+test("Nodemailer submits a live-mode fixture receipt to exactly the checkout mailbox over local SMTP", async () => {
+  const { createServer } = await import("node:net")
+  const { once } = await import("node:events")
+  const { default: nodemailer } = await import("nodemailer")
+  const { receiptMessage } = await import("../workers/receipts/index.mjs")
+  const recipients = []
+  let body = ""
+  const server = createServer(socket => {
+    socket.setEncoding("utf8")
+    socket.write("220 localhost fixture\r\n")
+    let pending = "", data = false
+    socket.on("data", chunk => {
+      pending += chunk
+      while (pending.includes("\r\n")) {
+        const end = pending.indexOf("\r\n")
+        const line = pending.slice(0, end)
+        pending = pending.slice(end + 2)
+        if (data && line !== ".") { body += line + "\n"; continue }
+        if (data) data = false
+        else if (line === "DATA") { data = true; socket.write("354 send message\r\n"); continue }
+        else if (line.startsWith("RCPT TO:")) recipients.push(line.slice(8))
+        else if (line === "QUIT") { socket.end("221 bye\r\n"); return }
+        socket.write("250 OK\r\n")
+      }
+    })
+  })
+  server.listen(0,"127.0.0.1")
+  await once(server,"listening")
+  const transport = nodemailer.createTransport({host:"127.0.0.1",port:server.address().port,secure:false})
+  try {
+    const receipt = {order:randomUUID(),mode:"live",email:customer.email,paidAt:new Date(),items:[],total:500,shipping:500}
+    await transport.sendMail(receiptMessage(receipt,{RECEIPT_FROM:"shop@example.test"}))
+    assert.deepEqual(recipients,["<" + customer.email + ">"])
+    assert.ok(body.includes(receipt.order))
+    assert.match(body,/Subject: Vault & Vein payment receipt/)
+  } finally {
+    transport.close()
+    await new Promise(resolve => server.close(resolve))
+  }
 })

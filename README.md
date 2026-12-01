@@ -65,3 +65,26 @@ npm test
 ```
 
 On Windows, set `NODE_USE_SYSTEM_CA=1` in the current shell if Node cannot verify the TLS certificates for browser or font downloads. Playwright checks the storefront on desktop and mobile Chromium. A separate local fixture exercises admin and checkout through the application using the same migrations, the Prisma PostgreSQL driver, a local Neon Auth fixture and an intercepted PayHere form submission. The database suite checks access boundaries, reservations and payment transitions. Run the hosted PayHere sandbox check with your merchant and Neon project.
+
+## PayHere payment receipts
+
+Checkout sends card entry to PayHere. The notification handler checks the PayHere checksum, merchant, order ID, LKR amount, currency and status. The database also checks the merchant and sandbox/live mode recorded when checkout began. A pending-to-paid transition creates one durable receipt job in the same transaction. Failed, cancelled, expired-to-review and chargeback transitions do not create a receipt. The email uses the original order lines, shipping, total and checkout email. The order status page never sends mail.
+
+### Enable delivery on Cloudflare
+
+1. Use separate sandbox and production databases and merchant credentials. Set the storefront secrets listed in [.env.example](.env.example), including the domain-specific PayHere merchant secret. Use the HTTPS storefront origin approved by PayHere. Ensure PayHere can reach `/api/payhere/notify`.
+2. Coordinate the migration and storefront release. Pause new checkouts and reconcile outstanding legacy payments before `npm run db:deploy`. Earlier orders lack a merchant/mode binding. For legacy orders that may still receive callbacks, backfill the two fields `payment_mode` and `payment_merchant` in their existing `orders.customer` JSON using verified merchant records and the migration role. Unbound legacy callbacks are rejected and need manual reconciliation. Deploy the matching storefront before reopening checkout.
+3. Create a dedicated Neon login using SQL with only the `vault_receipt_sender` role membership and permission to connect to the store database. Keep the migration and storefront credentials separate. The receipt role can lease and finish jobs, and has no direct access to the order tables.
+4. In Cloudflare, configure the **vault-and-vein-receipts** Worker with the following secrets. You can run `node node_modules/wrangler/bin/wrangler.js secret put NAME --config workers/receipts/wrangler.jsonc` for each name. Provide secrets at the prompt.
+
+   | Secret | Value |
+   | --- | --- |
+   | RECEIPT_DATABASE_URL | Pooled Neon URL for the dedicated login with `sslmode=verify-full` |
+   | SMTP_HOST | Authenticated SMTP submission host supporting implicit TLS on port 465 |
+   | SMTP_USER / SMTP_PASSWORD | Provider username and SMTP password or app password |
+   | RECEIPT_FROM | Single verified sender mailbox |
+   | RECEIPT_SANDBOX_TO | Controlled mailbox for sandbox receipts |
+
+5. Run `node node_modules/wrangler/bin/wrangler.js deploy --config workers/receipts/wrangler.jsonc`. The separate Worker has a one-minute cron schedule and no public route. Complete a PayHere sandbox checkout and check the sandbox inbox, order total and receipt line items before enabling live payments. In live mode the recipient is the checkout email.
+
+Monitor scheduled Worker failures, unsent jobs and SMTP bounces. After a transient failure, retries back off to 256 minutes. A crashed worker's lease expires after five minutes. Duplicate callbacks create one job. SMTP can accept a message immediately before the sender crashes, so a retry can occasionally deliver a duplicate with the same Message-ID. Accepted SMTP submission does not guarantee inbox placement. Reconcile review orders, refunds, disputes and settlements with the merchant dashboard. This integration does not automate settlement reconciliation or establish PCI compliance.

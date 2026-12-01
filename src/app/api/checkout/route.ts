@@ -16,7 +16,7 @@ export async function POST(request: Request) {
       return Response.json({ message: "Too many checkout attempts. Try again in a few minutes." }, { status: 429 })
     }
     const [{ data }] = await database().$queryRaw<{ data: CheckoutOrder }[]>`
-      SELECT public.reserve_checkout(${ids}::uuid[], ${JSON.stringify(customer)}::jsonb, ${config.shipping}::integer, ${requestId}::uuid) AS data
+      SELECT public.reserve_checkout(${ids}::uuid[], ${JSON.stringify({ ...customer, payment_mode: config.mode, payment_merchant: config.merchant })}::jsonb, ${config.shipping}::integer, ${requestId}::uuid) AS data
     `
     return Response.json(paymentForm(config, customer, data), { headers: { "Cache-Control": "no-store" } })
   } catch (error) {

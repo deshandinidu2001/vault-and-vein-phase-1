@@ -15,7 +15,7 @@ export async function POST(request: Request) {
     const event = body && notification(new URLSearchParams(body), config.merchant, config.secret)
     if (!event) return new Response(null, { status: 400 })
     const [result] = await database().$queryRaw<{ accepted: boolean }[]>`
-      SELECT public.apply_payment(${event.order}::uuid, ${event.amount}::numeric, ${event.payment}, ${event.status}) AS accepted
+      SELECT public.apply_merchant_payment(${event.order}::uuid, ${event.amount}::numeric, ${event.payment}, ${event.status}, ${config.mode}, ${config.merchant}) AS accepted
     `
     return new Response(null, { status: result?.accepted ? 200 : 400 })
   } catch {

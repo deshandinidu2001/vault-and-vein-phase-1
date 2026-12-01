@@ -11,6 +11,7 @@ flowchart LR
     AUTH --> IDENTITY["S1 · Spoofing · impersonate the admin<br/>E1 · Elevation of privilege · reach protected operations"]
     WRITES --> INTEGRITY["T1 and T2 · Tampering · alter orders or photos<br/>R1 · Repudiation · dispute a payment or change"]
     PUBLIC --> ACCESS["I1 · Information disclosure · expose private data<br/>D1 · Denial of service · overwhelm requests or holds"]
+    WRITES --> RECEIPTS["F11 and F12 · disclosure to wrong mailbox or duplicate delivery"]
     PUBLIC --> FX["T3 · Tampering · inaccurate reference rate<br/>B7"]
 ```
 
@@ -36,3 +37,7 @@ flowchart LR
 STRIDE stands for Spoofing, Tampering, Repudiation, Information Disclosure, Denial of Service and Elevation of Privilege. [Microsoft STRIDE reference](https://learn.microsoft.com/en-us/azure/security/develop/threat-modeling-tool-threats)
 
 The runtime login inherits `vault_store_runtime`. The separate migration owner owns the tables and constrained checkout functions. Order dispatch permits the paid-to-shipped transition. Server-side unlock records bind PIN proofs to a session and are revoked on lock or sign-out. Payment processing serializes receipts by order and signed status. Provider payment IDs are metadata.
+
+### Payment receipts
+
+The database verifies the stored merchant and payment environment before applying a notification. It queues one job when an order first becomes paid. Sender-only database functions atomically lease jobs and require the matching lease to acknowledge them. Pending review orders are excluded from claims. The recipient comes from the order snapshot, sandbox delivery is redirected, and SMTP uses certificate-verified TLS. Monitor delayed jobs and bounces. A lost SMTP acknowledgment can result in duplicate mail; the stable Message-ID assists investigation. A receipt records payment at the stated time and does not authorize shipment.

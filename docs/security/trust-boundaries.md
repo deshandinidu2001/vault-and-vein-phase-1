@@ -30,6 +30,8 @@ flowchart TB
         NEONAUTH["Managed Better Auth"]
     end
 
+    SENDER["Scheduled receipt Worker"]
+    SMTP["Authenticated SMTP provider"]
     MAIL["Admin email inbox"]
     CLOUDINARY["Cloudinary"]
     PAYHERE["PayHere"]
@@ -47,6 +49,10 @@ flowchart TB
     BUYER <-->|"F8 · hosted checkout"| PAYHERE
     PAYHERE -->|"F9 · signed notification"| PUBLIC
     PUBLIC <-->|"F10 · dated USD/LKR reference rate"| RATES
+
+    DB -->|"F11 · leased paid order snapshot"| SENDER
+    SENDER -->|"F12 · receipt over TLS"| SMTP
+    SMTP -->|"Payment receipt"| BUYER
 
     style CLIENT stroke-dasharray: 5 4
     style APP stroke-dasharray: 5 4
@@ -75,3 +81,7 @@ flowchart TB
 See the [STRIDE diagram](stride.md) for the threats and checks associated with these boundaries. The diagram describes repository behavior. Hosted provider settings and permissions require deployment-side verification. [Microsoft data-flow modeling reference](https://learn.microsoft.com/en-us/azure/security/develop/threat-modeling-tool-feature-overview)
 
 The runtime login inherits `vault_store_runtime`. The separate migration owner owns the tables and constrained checkout functions. Order dispatch permits the paid-to-shipped transition. Server-side unlock records bind PIN proofs to a session and are revoked on lock or sign-out. Payment processing serializes receipts by order and signed status. Provider payment IDs are metadata.
+
+### Payment receipt delivery
+
+`PayHere → verified notification → Neon paid order + receipt job → scheduled receipt Worker → authenticated SMTP over TLS → buyer mailbox`. The storefront binds each new order to a merchant and environment. The separate Worker holds the sender-only database login and SMTP credentials. Its database functions return a leased paid order’s email, line items, amounts and timestamp. Sandbox mail goes to a configured test mailbox. Messages contain no order-access token, delivery address or card details.

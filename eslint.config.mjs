@@ -11,7 +11,7 @@ const eslintConfig = defineConfig([
     ".next/**",
     ".next-fixture/**",
     ".open-next/**",
-    ".wrangler/**",
+    "**/.wrangler/**",
     "out/**",
     "build/**",
     "next-env.d.ts",
