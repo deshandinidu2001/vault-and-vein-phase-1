@@ -19,6 +19,15 @@
       "service": "vault-and-vein-phase-1"
     }
   ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ADMIN_PIN_HASHER",
+        "class_name": "AdminPinHasher",
+        "script_name": "vault-and-vein-admin-pin"
+      }
+    ]
+  },
   "images": {
     "binding": "IMAGES"
   },

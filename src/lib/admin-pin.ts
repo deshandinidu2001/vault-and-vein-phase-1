@@ -1,20 +1,31 @@
 import "server-only"
-import { createHmac, randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto"
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto"
+import { getCloudflareContext } from "@opennextjs/cloudflare"
 import { database } from "./backend"
+import { derivePinHash } from "./pin-scrypt"
 
 export const storeAdminEmail = "vault8vein@gmail.com"
 export const adminPinPattern = /^\d{8,12}$/
 
-function derivePin(pin: string, salt: Buffer): Promise<Buffer> {
+async function derivePin(pin: string, salt: Buffer): Promise<Buffer> {
   const secret = process.env.NEON_AUTH_COOKIE_SECRET
   if (!secret || secret.length < 32) throw new Error("Admin cookie secret is missing")
   const input = createHmac("sha256", secret).update("store-admin-pin\0" + pin).digest()
-  return new Promise((resolve, reject) => {
-    scrypt(input, salt, 32, { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 }, (error, key) => {
-      if (error) reject(error)
-      else resolve(key)
-    })
+  if (globalThis.navigator?.userAgent !== "Cloudflare-Workers") return derivePinHash(input, salt)
+
+  const { env } = getCloudflareContext()
+  const hasher = (env as { ADMIN_PIN_HASHER?: {
+    getByName(name: string): { fetch(url: string, init: RequestInit): Promise<Response> }
+  } }).ADMIN_PIN_HASHER
+  if (!hasher) throw new Error("Admin PIN hashing binding is unavailable")
+  const response = await hasher.getByName("store-admin").fetch("https://admin-pin.internal", {
+    method: "POST",
+    body: new Uint8Array(Buffer.concat([input, salt])),
   })
+  if (!response.ok) throw new Error("Admin PIN hashing failed")
+  const key = Buffer.from(await response.arrayBuffer())
+  if (key.length !== 32) throw new Error("Invalid admin PIN hash response")
+  return key
 }
 
 export async function adminPinRevision() {

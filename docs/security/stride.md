@@ -9,6 +9,7 @@ flowchart LR
     PUBLIC["Order links and public APIs<br/>B1, B3 and B6"]
 
     AUTH --> IDENTITY["S1 · Spoofing · impersonate the admin<br/>E1 · Elevation of privilege · reach protected operations"]
+    AUTH --> PIN_HASHER["F13 · PIN input disclosure or resource exhaustion"]
     WRITES --> INTEGRITY["T1 and T2 · Tampering · alter orders or photos<br/>R1 · Repudiation · dispute a payment or change"]
     PUBLIC --> ACCESS["I1 · Information disclosure · expose private data<br/>D1 · Denial of service · overwhelm requests or holds"]
     WRITES --> RECEIPTS["F11 and F12 · disclosure to wrong mailbox or duplicate delivery"]
@@ -41,3 +42,5 @@ The runtime login inherits `vault_store_runtime`. The separate migration owner o
 ### Payment receipts
 
 The database verifies the stored merchant and payment environment before applying a notification. It queues one job when an order first becomes paid. Sender-only database functions atomically lease jobs and require the matching lease to acknowledge them. Pending review orders are excluded from claims. The recipient comes from the order snapshot, sandbox delivery is redirected, and SMTP uses certificate-verified TLS. Monitor delayed jobs and bounces. A lost SMTP acknowledgment can result in duplicate mail; the stable Message-ID assists investigation. A receipt records payment at the stated time and does not authorize shipment.
+
+The admin PIN scrypt calculation runs in a private Cloudflare Durable Object with a separate CPU budget. The storefront verifies identity and applies rate limits before asking the binding to derive a key. The storefront retains the HMAC secret and checks hashes in constant time. The hashing Worker exposes no public route and persists no inputs.
