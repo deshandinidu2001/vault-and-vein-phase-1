@@ -1,7 +1,21 @@
 import { type NextRequest, NextResponse } from "next/server"
+import { passwordCookie, sessionCookie, unlockedCookie } from "./lib/admin-cookie-names"
 
 export function proxy(request: NextRequest) {
-  const admin = request.nextUrl.pathname === "/vault8@vein@8" || request.nextUrl.pathname.startsWith("/vault8@vein@8/")
+  const path = request.nextUrl.pathname
+  const adminRoot = "/vault8@vein@8"
+  const admin = path === adminRoot || path.startsWith(adminRoot + "/")
+  const protectedPage = path === adminRoot || path === adminRoot + "/account" || path.startsWith(adminRoot + "/products/")
+  if (protectedPage && (request.method === "GET" || request.method === "HEAD")) {
+    const hasPasswordSession = Boolean(request.cookies.get(sessionCookie)?.value && request.cookies.get(passwordCookie)?.value)
+    if (!hasPasswordSession || !request.cookies.get(unlockedCookie)?.value) {
+      // Cookie presence only selects a redirect. The admin server guard verifies every proof.
+      const target = request.nextUrl.clone()
+      target.pathname = adminRoot + (hasPasswordSession ? "/verify" : "/login")
+      target.search = ""
+      return NextResponse.redirect(target, { headers: { "Cache-Control": "private, no-store" } })
+    }
+  }
   const paymentHost = process.env.PAYHERE_MODE === "live" ? "https://www.payhere.lk" : "https://sandbox.payhere.lk"
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64")
   const policy = [

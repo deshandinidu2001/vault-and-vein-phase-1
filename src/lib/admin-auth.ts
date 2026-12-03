@@ -8,6 +8,7 @@ import { cache } from "react"
 import { z } from "zod"
 import { backendConfigured, database } from "./backend"
 import { adminPinRevision, storeAdminEmail } from "./admin-pin"
+import { passwordCookie, sessionCookie, unlockedCookie } from "./admin-cookie-names"
 
 const baseUrl = process.env.NEON_AUTH_BASE_URL
 const cookieSecret = process.env.NEON_AUTH_COOKIE_SECRET
@@ -17,10 +18,7 @@ const validAuthUrl = authUrl && (authUrl.protocol === "https:" ||
 export const adminAuthConfigured = Boolean(backendConfigured && validAuthUrl &&
   cookieSecret && cookieSecret.length >= 32)
 
-const sessionCookie = "__Secure-neon-auth.session_token"
 const sessionDataCookie = "__Secure-neon-auth.local.session_data"
-const passwordCookie = "__Host-vault-admin-password"
-const unlockedCookie = "__Host-vault-admin-pin"
 const retiredCookies = ["__Host-vault-admin-verified", "__Host-vault-admin-oauth", "__Host-vault-admin-google"]
 const adminLifetime = 8 * 60 * 60
 const cookieOptions = { path: "/", httpOnly: true, secure: true, sameSite: "lax" } as const
