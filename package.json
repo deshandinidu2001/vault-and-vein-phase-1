@@ -5,7 +5,7 @@
   "packageManager": "npm@11.20.0",
   "scripts": {
     "dev": "node ./node_modules/next/dist/bin/next dev",
-    "build": "node ./node_modules/next/dist/bin/next build",
+    "build": "node scripts/build.mjs",
     "start": "node ./node_modules/next/dist/bin/next start",
     "lint": "node ./node_modules/eslint/bin/eslint.js .",
     "test": "npm run test:backend && npm run test:browser && npm run test:configured",
@@ -74,6 +74,9 @@
     "wrangler": "^4.168.0"
   },
   "overrides": {
+    "@node-minify/terser": {
+      "terser": "5.51.3"
+    },
     "@ts-morph/common": {
       "minimatch": "^11.0.1"
     },

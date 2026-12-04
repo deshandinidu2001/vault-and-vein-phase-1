@@ -55,6 +55,12 @@ Sandbox copies use LKR 100 per stone so expensive production listings can be tes
 
 Build the sandbox storefront separately with `NEXT_PUBLIC_SITE_URL=https://sandbox.vaultvein.com` and `npx opennextjs-cloudflare build --config wrangler.sandbox.jsonc`. Deploy on Cloudflare with `npx opennextjs-cloudflare deploy --config wrangler.sandbox.jsonc`. Keep the sandbox database and merchant credentials on that Worker.
 
+### Cloudflare Git builds
+
+Set the production branch to `main` in the `vault-and-vein-phase-1` Worker's Builds settings. Use `npm run build` as the build command, `npx wrangler deploy` as the production deploy command and `npx wrangler preview` for branch previews. Cloudflare sets `WORKERS_CI=1` so the build produces the OpenNext Worker bundle. The local build still produces a Next.js server for `npm run start`.
+
+Branch previews have isolated runtime settings and can be used to check the storefront layout. Use `sandbox.vaultvein.com` for catalogue and PayHere sandbox tests. If a branch preview needs catalogue data, configure its own test database credentials in Cloudflare.
+
 ## Images and store details
 
 - Update the five home slides in `src/config/hero.ts` and the editorial slots in `src/config/images.ts`. Upload actual listing photos from the admin inventory.
