@@ -80,7 +80,8 @@ Checkout sends card entry to PayHere. The notification handler checks the PayHer
    | Secret | Value |
    | --- | --- |
    | RECEIPT_DATABASE_URL | Pooled Neon URL for the dedicated login with `sslmode=verify-full` |
-   | SMTP_HOST | Authenticated SMTP submission host supporting implicit TLS on port 465 |
+   | SMTP_HOST | Authenticated SMTP submission host |
+   | SMTP_PORT | Optional. Defaults to `465` for implicit TLS. Use `587` for required STARTTLS when supported by the provider. |
    | SMTP_USER / SMTP_PASSWORD | Provider username and SMTP password or app password |
    | RECEIPT_FROM | Single verified sender mailbox |
    | RECEIPT_SANDBOX_TO | Controlled mailbox for sandbox receipts |

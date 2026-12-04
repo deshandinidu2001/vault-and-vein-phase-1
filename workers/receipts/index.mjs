@@ -35,6 +35,16 @@ export async function deliverNext(db, mail, env) {
   try {
     await mail.sendMail(receiptMessage(receipt, env))
     sent = true
+  } catch (error) {
+    const code = error?.code
+    const responseCode = error?.responseCode
+    // Do not log SMTP messages, envelopes, or raw exception details.
+    console.error("Receipt email could not be sent", {
+      code: typeof code === "string" && /^(?:EAUTH|ECONNECTION|ECONNREFUSED|ECONNRESET|EENVELOPE|EMESSAGE|ESOCKET|ETIMEDOUT|ETLS|EDNS)$/.test(code) ? code : "UNKNOWN",
+      responseCode: Number.isInteger(responseCode) && responseCode >= 400 && responseCode <= 599 ? responseCode : undefined,
+      certificateError: /certificate|hostname mismatch/i.test(error?.message ?? ""),
+    })
+    throw error
   } finally {
     await db.query("select public.finish_payment_receipt($1,$2,$3)", [receipt.order, receipt.lease, sent])
   }
@@ -53,8 +63,10 @@ const receiptWorker = {
     }
     const db = new pg.Client({ connectionString: url.href, connectionTimeoutMillis: 8000 })
     mailbox.parse(env.RECEIPT_FROM)
+    const port = env.SMTP_PORT ?? "465"
+    if (port !== "465" && port !== "587") throw new Error("Receipt SMTP port must be 465 or 587")
     const mail = nodemailer.createTransport({
-      host: env.SMTP_HOST, port: 465, secure: true,
+      host: env.SMTP_HOST, port: Number(port), secure: port === "465", requireTLS: port === "587",
       auth: { user: env.SMTP_USER, pass: env.SMTP_PASSWORD },
       tls: { minVersion: "TLSv1.2", rejectUnauthorized: true },
       connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 20000,
