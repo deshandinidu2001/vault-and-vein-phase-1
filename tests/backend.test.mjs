@@ -360,3 +360,23 @@ test("Nodemailer submits a live-mode fixture receipt to exactly the checkout mai
     await new Promise(resolve => server.close(resolve))
   }
 })
+
+test("Cloudflare Email Sending receives only the intended receipt recipient and body", async () => {
+  const { createReceiptTransport, receiptMessage } = await import("../workers/receipts/index.mjs")
+  const sent = []
+  const env = {
+    RECEIPT_FROM: "orders@example.test",
+    RECEIPT_SANDBOX_TO: "sink@example.test",
+    RECEIPT_EMAIL: { send: async message => sent.push(message) },
+  }
+  const mail = createReceiptTransport(env)
+  const order = randomUUID()
+  const receipt = { order, email: customer.email, paidAt: new Date(), items: [], total: 1000, shipping: 0 }
+  await mail.sendMail(receiptMessage({ ...receipt, mode: "sandbox" }, env))
+  await mail.sendMail(receiptMessage({ ...receipt, mode: "live" }, env))
+  assert.deepEqual(sent.map(message => message.to), ["sink@example.test", customer.email])
+  assert.deepEqual(sent[0].from, { name: "Vault & Vein", email: "orders@example.test" })
+  assert.deepEqual(Object.keys(sent[0]).sort(), ["from", "subject", "text", "to"])
+  assert.match(sent[0].subject, /^\[Sandbox\]/)
+  assert.ok(sent[0].text.includes(order))
+})

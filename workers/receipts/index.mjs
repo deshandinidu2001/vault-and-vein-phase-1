@@ -4,6 +4,10 @@ import { z } from "zod"
 
 const mailbox = z.email().max(254)
 const amount = new Intl.NumberFormat("en-LK", { style: "currency", currency: "LKR" })
+const transportErrorCodes = new Set([
+  "EAUTH", "ECONNECTION", "ECONNREFUSED", "ECONNRESET", "EENVELOPE", "EMESSAGE", "ESOCKET", "ETIMEDOUT", "ETLS", "EDNS",
+  "E_RECIPIENT_NOT_ALLOWED", "E_SENDER_NOT_VERIFIED", "E_RATE_LIMITED", "E_FIELD_MISSING",
+])
 
 export function receiptMessage(receipt, env) {
   const sender = mailbox.parse(env.RECEIPT_FROM)
@@ -38,9 +42,9 @@ export async function deliverNext(db, mail, env) {
   } catch (error) {
     const code = error?.code
     const responseCode = error?.responseCode
-    // Do not log SMTP messages, envelopes, or raw exception details.
+    // Do not log provider messages, envelopes, or raw exception details.
     console.error("Receipt email could not be sent", {
-      code: typeof code === "string" && /^(?:EAUTH|ECONNECTION|ECONNREFUSED|ECONNRESET|EENVELOPE|EMESSAGE|ESOCKET|ETIMEDOUT|ETLS|EDNS)$/.test(code) ? code : "UNKNOWN",
+      code: transportErrorCodes.has(code) ? code : "UNKNOWN",
       responseCode: Number.isInteger(responseCode) && responseCode >= 400 && responseCode <= 599 ? responseCode : undefined,
       certificateError: /certificate|hostname mismatch/i.test(error?.message ?? ""),
     })
@@ -51,10 +55,33 @@ export async function deliverNext(db, mail, env) {
   return true
 }
 
+export function createReceiptTransport(env) {
+  if (env.RECEIPT_EMAIL) {
+    return {
+      sendMail: ({ from, to, subject, text }) => env.RECEIPT_EMAIL.send({
+        from: { name: from.name, email: from.address },
+        to: to.address,
+        subject,
+        text,
+      }),
+    }
+  }
+  if (!env.SMTP_HOST || !env.SMTP_USER || !env.SMTP_PASSWORD) {
+    throw new Error("Receipt SMTP configuration is incomplete")
+  }
+  const port = env.SMTP_PORT ?? "465"
+  if (port !== "465" && port !== "587") throw new Error("Receipt SMTP port must be 465 or 587")
+  return nodemailer.createTransport({
+    host: env.SMTP_HOST, port: Number(port), secure: port === "465", requireTLS: port === "587",
+    auth: { user: env.SMTP_USER, pass: env.SMTP_PASSWORD },
+    tls: { minVersion: "TLSv1.2", rejectUnauthorized: true },
+    connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 20000,
+  })
+}
+
 const receiptWorker = {
   async scheduled(controller, env) {
-
-    if (!env.RECEIPT_DATABASE_URL || !env.SMTP_HOST || !env.SMTP_USER || !env.SMTP_PASSWORD) {
+    if (!env.RECEIPT_DATABASE_URL) {
       throw new Error("Receipt sender configuration is incomplete")
     }
     const url = new URL(env.RECEIPT_DATABASE_URL)
@@ -63,24 +90,17 @@ const receiptWorker = {
     }
     const db = new pg.Client({ connectionString: url.href, connectionTimeoutMillis: 8000 })
     mailbox.parse(env.RECEIPT_FROM)
-    const port = env.SMTP_PORT ?? "465"
-    if (port !== "465" && port !== "587") throw new Error("Receipt SMTP port must be 465 or 587")
-    const mail = nodemailer.createTransport({
-      host: env.SMTP_HOST, port: Number(port), secure: port === "465", requireTLS: port === "587",
-      auth: { user: env.SMTP_USER, pass: env.SMTP_PASSWORD },
-      tls: { minVersion: "TLSv1.2", rejectUnauthorized: true },
-      connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 20000,
-    })
+    const mail = createReceiptTransport(env)
     try {
       await db.connect()
       for (let count = 0; count < 10; count++) {
         if (!await deliverNext(db, mail, env)) break
       }
     } catch {
-      // Transport exceptions can include addresses and SMTP responses.
+      // Transport exceptions can include addresses and provider responses.
       throw new Error("Receipt dispatch failed. Check sender configuration and pending jobs.")
     } finally {
-      mail.close()
+      mail.close?.()
       await db.end()
     }
   },

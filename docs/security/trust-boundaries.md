@@ -88,6 +88,8 @@ The runtime login inherits `vault_store_runtime`. The separate migration owner o
 
 When explicitly enabled, the public catalogue links to the sandbox catalogue. The browser follows a plain link without sending cart or order details. The sandbox uses a separate Cloudflare storefront Worker, Neon database and scheduled receipt Worker.
 
+The sandbox receipt Worker sends through Cloudflare Email Sending with an allowlisted sender. Its receipt formatting and configured test recipient are shared with the SMTP path. Cloudflare assigns the email Message-ID for binding-based sends.
+
 `PayHere → verified notification → Neon paid order + receipt job → scheduled receipt Worker → authenticated SMTP over TLS → buyer mailbox`. The storefront binds each new order to a merchant and environment. The separate Worker holds the sender-only database login and SMTP credentials. Its database functions return a leased paid order’s email, line items, amounts and timestamp. Sandbox mail goes to a configured test mailbox. Messages contain no order-access token, delivery address or card details.
 
 The Cloudflare admin Worker delegates scrypt to the private `ADMIN_PIN_HASHER` Durable Object. The storefront sends a fixed-size keyed digest and salt over a binding. The object returns the derived key and stores no PIN material. Deploy `workers/admin-pin/wrangler.jsonc` before deploying the storefront configuration that binds it.
