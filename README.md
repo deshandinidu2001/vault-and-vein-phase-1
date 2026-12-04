@@ -49,6 +49,10 @@ In your Cloudinary console, copy the cloud name, API key and API secret for your
 
 With PayHere enabled, customers can choose **Buy now** for an available stone or check out from the cart. Checkout holds each unique stone for 20 minutes. The database sets and confirms the checkout total. The order status page updates after a verified PayHere notification. Late payments and chargebacks appear as **Review** in the Orders tab. Reconcile those cases in PayHere before arranging dispatch. Mark an order as shipped only after dispatch.
 
+While live checkout is disabled, the public product and cart **Test checkout** links can open the matching catalogue entries on `sandbox.vaultvein.com`. Refresh that catalogue after changing public listings. Use the storefront runtime URL as `DATABASE_URL` and the separate `payhere_sandbox` maintenance connection as `SANDBOX_DATABASE_URL`, then run `node scripts/sync-sandbox-catalogue.mjs`. The script reads published product and category fields in a read-only transaction and writes only to the sandbox. It hides listings absent from the snapshot and preserves sandbox holds and test sales.
+
+Build the sandbox storefront separately with `NEXT_PUBLIC_SITE_URL=https://sandbox.vaultvein.com` and `npx opennextjs-cloudflare build --config wrangler.sandbox.jsonc`. Deploy on Cloudflare with `npx opennextjs-cloudflare deploy --config wrangler.sandbox.jsonc`. Keep the sandbox database and merchant credentials on that Worker.
+
 ## Images and store details
 
 - Update the five home slides in `src/config/hero.ts` and the editorial slots in `src/config/images.ts`. Upload actual listing photos from the admin inventory.

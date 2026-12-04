@@ -6,8 +6,8 @@ import { useUi } from "@/store/ui"
 const Cart = dynamic(() => import("./cart-sheet").then(module => module.CartSheet))
 const Enquiry = dynamic(() => import("./enquiry-sheet").then(module => module.EnquirySheet))
 
-export function StoreOverlays({ paymentsEnabled }: { paymentsEnabled: boolean }) {
+export function StoreOverlays(props: { paymentsEnabled: boolean; showSandboxCheckout: boolean }) {
   const cart = useUi(state => state.cartOpened)
   const enquiry = useUi(state => state.enquiryOpened)
-  return <>{cart && <Cart paymentsEnabled={paymentsEnabled} />}{enquiry && <Enquiry />}</>
+  return <>{cart && <Cart {...props} />}{enquiry && <Enquiry />}</>
 }

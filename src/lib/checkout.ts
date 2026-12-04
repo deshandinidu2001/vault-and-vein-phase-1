@@ -3,9 +3,12 @@ import { z } from "zod"
 import { backendConfigured, database } from "./backend"
 import { asPayHereAmount, checkoutHash, payhereEndpoints } from "./payhere"
 
+export const checkoutItemIds = z.array(z.uuid()).min(1).max(12)
+  .refine((ids) => new Set(ids).size === ids.length)
+
 export const checkoutInput = z.object({
   requestId: z.uuid(),
-  ids: z.array(z.uuid()).min(1).max(12).refine((ids) => new Set(ids).size === ids.length),
+  ids: checkoutItemIds,
   first_name: z.string().trim().min(1).max(80),
   last_name: z.string().trim().min(1).max(80),
   email: z.email().max(254),
@@ -24,7 +27,25 @@ export function checkoutConfig() {
     || !shipping || !/^\d{1,7}$/.test(shipping) || Number(shipping) > 1000000 || !site || site.protocol !== "https:"
     || !site.hostname.includes(".") || site.hostname.endsWith(".localhost") || site.hostname === "127.0.0.1"
     || site.username || site.password || site.pathname !== "/" || site.search || site.hash) return null
+  if (mode === "sandbox" && ["vaultvein.com", "www.vaultvein.com"].includes(site.hostname)) return null
   return { merchant, secret, endpoint: payhereEndpoints[mode], mode, origin: site.origin, shipping: Number(shipping) }
+}
+
+export async function getSandboxCheckoutItems(query: string | string[]) {
+  const ids = checkoutItemIds.safeParse(Array.isArray(query) ? query : [query])
+  if (!ids.success) return []
+  const items = await database().product.findMany({
+    where: {
+      id: { in: ids.data },
+      is_published: true,
+      archived_at: null,
+      is_sample: false,
+      category: { is_visible: true },
+      OR: [{ status: "available" }, { status: "reserved", reserved_until: { lte: new Date() } }],
+    },
+    select: { id: true, name: true, price_lkr: true },
+  })
+  return items.length === ids.data.length ? items : []
 }
 
 type Config = NonNullable<ReturnType<typeof checkoutConfig>>

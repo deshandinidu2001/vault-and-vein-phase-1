@@ -19,9 +19,14 @@ const details = [
   { name: "city", label: "City", autoComplete: "address-level2", maxLength: 100 },
 ]
 
-export function CheckoutForm({ shipping, sandbox, itemId }: { shipping: number; sandbox: boolean; itemId?: string }) {
+export function CheckoutForm({ shipping, sandbox, itemId, testItems }: {
+  shipping: number
+  sandbox: boolean
+  itemId?: string
+  testItems?: { id: string; name: string; price_lkr: number }[]
+}) {
   const cart = useCart((state) => state.items)
-  const items = cart.filter(({ id, is_sample }) => is_sample === false && (itemId === undefined || id === itemId))
+  const items = testItems ?? cart.filter(({ id, is_sample }) => is_sample === false && (itemId === undefined || id === itemId))
   const [prepared, setPrepared] = useState<Prepared>()
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
@@ -71,13 +76,13 @@ export function CheckoutForm({ shipping, sandbox, itemId }: { shipping: number; 
 
   if (!items.length || items.length > 12) {
     return <div className="mt-6 space-y-5">
-      <p>Choose up to 12 available catalogue stones for checkout.</p>
+      <p>{testItems ? "One or more selected stones are unavailable in the sandbox. Choose available stones from the sandbox shop." : "Choose up to 12 available catalogue stones for checkout."}</p>
       <Link className="pill pill-primary" href="/shop">Back to the shop</Link>
     </div>
   }
 
   return <form className="mt-8 grid max-w-2xl gap-5" onSubmit={reserve}>
-    <p>{sandbox ? "PayHere sandbox checkout. Use test payment details. " : ""}Delivery within Sri Lanka.</p>
+    <p>{sandbox ? "Use a PayHere test card and sample delivery details. No payment will be collected or order shipped." : "Delivery within Sri Lanka."}</p>
     <div className="grid gap-4 sm:grid-cols-2">
       {details.map(({ name, label, autoComplete, type = "text", ...limits }) => (
         <label key={name} className="grid gap-2 text-sm font-semibold">

@@ -24,6 +24,14 @@ async function submitCode(page: Page, code: string, pin: string) {
 }
 
 test("configured checkout, webhook verification, durable messages and admin fulfillment", async ({ page, request, baseURL }) => {
+  const mirrorItem = "fd9f8831-e604-48cc-9d2c-79860244d258"
+  await page.goto("/checkout?" + new URLSearchParams({ testItem: mirrorItem }))
+  await expect(page.getByText("Fixture Sapphire", { exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Reserve for payment" })).toBeVisible()
+  const duplicate = new URLSearchParams([["testItem", mirrorItem], ["testItem", mirrorItem]])
+  await page.goto("/checkout?" + duplicate)
+  await expect(page.getByText("One or more selected stones are unavailable in the sandbox.", { exact: false })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Reserve for payment" })).toHaveCount(0)
   await page.route("https://res.cloudinary.com/vault-fixture/**", (route) => route.fulfill({ contentType: "image/png", body: samplePhoto.buffer }))
   await page.goto("/shop/fixture-sample")
   await expect(page.getByText("Sample listing for display only.")).toBeVisible()

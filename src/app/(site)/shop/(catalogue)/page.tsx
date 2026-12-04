@@ -66,6 +66,9 @@ export default function ShopPage({ searchParams }: { searchParams: Promise<Query
       <p className="eyebrow text-[#785520]">The catalogue</p>
       <h1>Shop the stones.</h1>
       <p>Compare cuts, colours and dimensions across the collection.</p>
+      {process.env.PAYHERE_MODE === "sandbox" && (
+        <p className="rounded-xl border border-emerald/15 bg-[#e8ebe0] px-4 py-3">PayHere sandbox catalogue. Use test payment details. Orders here are for testing only.</p>
+      )}
     </div>
     <Suspense fallback={<ShopSkeleton />}>
       <Catalogue searchParams={searchParams} />

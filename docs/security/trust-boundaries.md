@@ -86,7 +86,7 @@ The runtime login inherits `vault_store_runtime`. The separate migration owner o
 
 ### Payment receipt delivery
 
-When explicitly enabled, the public catalogue links to the sandbox catalogue. The browser follows a plain link without sending cart or order details. The sandbox uses a separate Cloudflare storefront Worker, Neon database and scheduled receipt Worker.
+When explicitly enabled, product and cart links send selected public listing IDs to the sandbox checkout. The checkout resolves prices and availability against the separate sandbox Neon database. A maintenance script copies public catalogue fields from production using a read-only transaction. The sandbox uses separate storefront and receipt Workers and preserves independent stock and order records.
 
 The sandbox receipt Worker sends through Cloudflare Email Sending with an allowlisted sender. Its receipt formatting and configured test recipient are shared with the SMTP path. Cloudflare assigns the email Message-ID for binding-based sends.
 

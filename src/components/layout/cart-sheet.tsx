@@ -7,12 +7,14 @@ import { StoneMedia } from "@/components/product/stone-media"
 import { StonePrice } from "@/components/shop/stone-price"
 import { restoreOverlayFocus, useUi } from "@/store/ui"
 import { useCart } from "@/store/cart"
+import { sandboxCheckoutUrl } from "@/lib/sandbox-checkout"
 
-export function CartSheet({ paymentsEnabled }: { paymentsEnabled: boolean }) {
+export function CartSheet({ paymentsEnabled, showSandboxCheckout }: { paymentsEnabled: boolean; showSandboxCheckout: boolean }) {
   const { overlay, closeOverlay, openEnquiry } = useUi()
   const { items, remove } = useCart()
   const total = items.reduce((sum, item) => sum + item.price_lkr, 0)
   const canCheckout = paymentsEnabled && items.length > 0 && items.length <= 12
+  const canTestCheckout = showSandboxCheckout && items.length > 0 && items.length <= 12
 
   return (
     <Sheet open={overlay === "cart"} onOpenChange={(open) => { if (!open && useUi.getState().overlay === "cart") closeOverlay() }}>
@@ -47,14 +49,18 @@ export function CartSheet({ paymentsEnabled }: { paymentsEnabled: boolean }) {
           <section className="grid gap-3 rounded-xl border border-emerald/15 bg-[#e8ebe0] p-4" aria-labelledby="cart-checkout-title">
             <h2 id="cart-checkout-title" className="flex items-center gap-2 font-sans text-base font-semibold"><CreditCard size={18} aria-hidden="true" /> Online checkout</h2>
             <p className="text-sm text-muted-foreground">
-              {!paymentsEnabled ? "Online payment is currently unavailable."
-                : items.length > 12 ? "Pay for a single stone or reduce the cart to 12 stones."
-                  : "Review delivery and pay in LKR through PayHere."}
+              {showSandboxCheckout ? items.length > 12 ? "Reduce the cart to 12 stones to test checkout."
+                : "Test checkout with PayHere sandbox. No payment will be collected."
+                : !paymentsEnabled ? "Online payment is currently unavailable."
+                  : items.length > 12 ? "Pay for a single stone or reduce the cart to 12 stones."
+                    : "Review delivery and pay in LKR through PayHere."}
             </p>
             {canCheckout
               // Load checkout as a new document to install its security policy.
               ? <a href="/checkout" className="pill pill-primary">Go to checkout</a>
-              : <button type="button" className="pill pill-primary" disabled>Go to checkout</button>}
+              : canTestCheckout
+                ? <a href={sandboxCheckoutUrl(items.map(({ id }) => id))} rel="noreferrer" className="pill pill-primary">Test checkout</a>
+                : <button type="button" className="pill pill-primary" disabled>Go to checkout</button>}
           </section>
           <button type="button" className="pill" onClick={() => openEnquiry(items)}>{items.length === 1 ? "Ask about this stone" : "Ask about these stones"}</button>
         </div>}
