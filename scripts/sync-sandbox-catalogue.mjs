@@ -28,18 +28,20 @@ const fields = [
   "is_featured", "certified", "collections", "tint", "image_url", "gallery_urls",
 ]
 const columns = fields.join(", ")
+const sandboxStonePriceLkr = 100
 
 try {
   await source.connect()
   await source.query("begin isolation level repeatable read read only")
   const { rows: products } = await source.query(`
-    select p.id, ${fields.map((field) => "p." + field).join(", ")},
+    select p.id, ${fields.filter((field) => field !== "price_lkr").map((field) => "p." + field).join(", ")},
+      $1::integer as price_lkr,
       case when p.status = 'reserved' and p.reserved_until <= now() then 'available'
            when p.status = 'reserved' then 'unavailable'
            else p.status end as status
     from public.products p join public.gem_categories c on c.slug = p.gem_type
     where p.is_published and not p.is_sample and p.archived_at is null and c.is_visible
-  `)
+  `, [sandboxStonePriceLkr])
   if (!products.length) throw new Error("The source catalogue returned no published listings")
   const { rows: categories } = await source.query(`
     select slug, name, is_builtin
