@@ -61,6 +61,7 @@ export default async function StoneDetail({ params }: Props) {
   const { slug } = await params
   const stone = await getStoneBySlug(slug)
   if (!stone) notFound()
+  const payment = checkoutConfig()
   const details = [
     ["Gem type", stoneCategory(stone)], ["Cut", stone.cut], ["Weight", stone.carat + " ct"],
     ["Dimensions", [stone.length_mm, stone.width_mm, stone.depth_mm].join(" × ") + " mm"],
@@ -87,7 +88,11 @@ export default async function StoneDetail({ params }: Props) {
             <span className="text-2xl font-semibold text-emerald"><StonePrice lkr={stone.price_lkr} both /></span>
             <UsdRateNote />
           </>}
-          <ProductActions stone={stone} paymentsEnabled={Boolean(checkoutConfig())} />
+          <ProductActions
+            stone={stone}
+            paymentsEnabled={Boolean(payment)}
+            showSandboxCheckout={!payment && process.env.SHOW_PAYHERE_SANDBOX_CHECKOUT === "1"}
+          />
         </div>
       </div>
     </div>
