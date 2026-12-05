@@ -4,7 +4,7 @@ import { adminIdentity, requireAdminDatabase } from "@/lib/admin-auth"
 import { getAdminSandboxOrders } from "@/lib/admin-sandbox-orders"
 import { formatPrice } from "@/lib/pricing"
 import { readGemCategories } from "@/lib/gem-categories"
-import { checkoutConfig, expireCheckouts } from "@/lib/checkout"
+import { expireCheckouts } from "@/lib/checkout"
 import { StoneMedia } from "@/components/product/stone-media"
 import { getStoneOptions } from "@/lib/data"
 import { deleteProduct, readMessage, setProductVisibility, shipOrder, signOut } from "./actions"
@@ -77,7 +77,6 @@ export default async function AdminPage({ searchParams }: PageProps<"/vault8@vei
     section === "inventory" || (section === "orders" && !sandbox) ? expireCheckouts(db) : null,
   ])
   const categoryNames = new Map(categories.map((category) => [category.slug, category]))
-  const payment = section === "orders" && !sandbox ? checkoutConfig() : null
 
   const filterConfig = section === "filters" ? await getStoneOptions(categories) : null
   const paging = { skip: offset, take: pageSize + 1 }
@@ -126,13 +125,6 @@ export default async function AdminPage({ searchParams }: PageProps<"/vault8@vei
       <Link href={nav("orders", 1, undefined, true)} prefetch={false} aria-current={sandbox ? "page" : undefined}>Sandbox orders</Link>
     </nav>}
     {sandbox && <p className="admin-muted text-sm">Test orders from sandbox.vaultvein.com. No payment is collected and no order is shipped.</p>}
-    {section === "orders" && !sandbox && <section className="admin-panel space-y-2 p-5" aria-labelledby="admin-checkout">
-      <h3 id="admin-checkout" className="text-2xl">Online checkout</h3>
-      {payment ? <p>PayHere is configured in {payment.mode} mode.</p> : <>
-        <p>PayHere setup is pending. Add your payment settings to the server environment and restart the application.</p>
-        <p className="max-w-none text-sm admin-muted"><code>PAYHERE_MERCHANT_ID</code>, <code>PAYHERE_MERCHANT_SECRET</code>, <code>PAYHERE_MODE</code>, <code>SHIPPING_LKR</code> and a public HTTPS <code>NEXT_PUBLIC_SITE_URL</code>.</p>
-      </>}
-    </section>}
     {filterConfig ? <AdminShopFilters {...filterConfig} />
       : sandbox && !sandboxRecords ? <p className="admin-panel p-5" role="status">Sandbox orders are temporarily unavailable. Try refreshing this page.</p>
       : rows.length === 0 ? <p className="admin-panel p-5">No {section === "inventory" ? "listings" : section === "orders" ? "orders" : "messages"} on this page.</p> :
