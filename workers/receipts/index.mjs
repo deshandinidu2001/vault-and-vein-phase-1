@@ -1,16 +1,20 @@
 import nodemailer from "nodemailer"
 import pg from "pg"
 import { z } from "zod"
+import { receiptContent } from "./template.mjs"
 
 const mailbox = z.email().max(254)
-const amount = new Intl.NumberFormat("en-LK", { style: "currency", currency: "LKR" })
 const transportErrorCodes = new Set([
   "EAUTH", "ECONNECTION", "ECONNREFUSED", "ECONNRESET", "EENVELOPE", "EMESSAGE", "ESOCKET", "ETIMEDOUT", "ETLS", "EDNS",
-  "E_RECIPIENT_NOT_ALLOWED", "E_SENDER_NOT_VERIFIED", "E_RATE_LIMITED", "E_FIELD_MISSING",
+  "E_RECIPIENT_NOT_ALLOWED", "E_RECIPIENT_PLAN_RESTRICTED", "E_SENDER_NOT_VERIFIED", "E_RATE_LIMITED", "E_FIELD_MISSING",
 ])
 
+function receiptSender(env) {
+  return mailbox.parse(env.RECEIPT_EMAIL ? env.RECEIPT_EMAIL_FROM ?? env.RECEIPT_FROM : env.RECEIPT_FROM)
+}
+
 export function receiptMessage(receipt, env) {
-  const sender = mailbox.parse(env.RECEIPT_FROM)
+  const sender = receiptSender(env)
   const sandbox = receipt.mode === "sandbox"
   if (!sandbox && receipt.mode !== "live") throw new Error("Unknown payment environment")
   const recipient = mailbox.parse(sandbox ? env.RECEIPT_SANDBOX_TO : receipt.email)
@@ -19,14 +23,7 @@ export function receiptMessage(receipt, env) {
     to: { name: "", address: recipient },
     messageId: "<receipt-" + receipt.order + "@" + sender.split("@")[1] + ">",
     subject: (sandbox ? "[Sandbox] " : "") + "Vault & Vein payment receipt",
-    text: [
-      sandbox ? "Test payment receipt" : "Thank you for your payment.",
-      "Order " + receipt.order,
-      "Paid " + new Date(receipt.paidAt).toISOString(), "",
-      ...receipt.items.map(item => item.name.replace(/[\r\n]/g, " ") + " — " + amount.format(item.price)),
-      "Shipping — " + amount.format(receipt.shipping),
-      "Total paid — " + amount.format(receipt.total),
-    ].join("\n"),
+    ...receiptContent(receipt, sandbox),
     disableFileAccess: true, disableUrlAccess: true,
   }
 }
@@ -58,11 +55,12 @@ export async function deliverNext(db, mail, env) {
 export function createReceiptTransport(env) {
   if (env.RECEIPT_EMAIL) {
     return {
-      sendMail: ({ from, to, subject, text }) => env.RECEIPT_EMAIL.send({
+      sendMail: ({ from, to, subject, text, html }) => env.RECEIPT_EMAIL.send({
         from: { name: from.name, email: from.address },
         to: to.address,
         subject,
         text,
+        html,
       }),
     }
   }
@@ -89,7 +87,7 @@ const receiptWorker = {
       throw new Error("Receipt database connection requires sslmode=verify-full")
     }
     const db = new pg.Client({ connectionString: url.href, connectionTimeoutMillis: 8000 })
-    mailbox.parse(env.RECEIPT_FROM)
+    receiptSender(env)
     const mail = createReceiptTransport(env)
     try {
       await db.connect()

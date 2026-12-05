@@ -355,6 +355,8 @@ test("Nodemailer submits a live-mode fixture receipt to exactly the checkout mai
     assert.deepEqual(recipients,["<" + customer.email + ">"])
     assert.ok(body.includes(receipt.order))
     assert.match(body,/Subject: Vault & Vein payment receipt/)
+    assert.match(body,/Content-Type: multipart\/alternative/)
+    assert.match(body,/Content-Type: text\/html/)
   } finally {
     transport.close()
     await new Promise(resolve => server.close(resolve))
@@ -365,18 +367,25 @@ test("Cloudflare Email Sending receives only the intended receipt recipient and 
   const { createReceiptTransport, receiptMessage } = await import("../workers/receipts/index.mjs")
   const sent = []
   const env = {
-    RECEIPT_FROM: "orders@example.test",
+    RECEIPT_FROM: "smtp@example.test",
+    RECEIPT_EMAIL_FROM: "orders@example.test",
     RECEIPT_SANDBOX_TO: "sink@example.test",
     RECEIPT_EMAIL: { send: async message => sent.push(message) },
   }
   const mail = createReceiptTransport(env)
   const order = randomUUID()
-  const receipt = { order, email: customer.email, paidAt: new Date(), items: [], total: 1000, shipping: 0 }
+  const receipt = { order, email: customer.email, paidAt: new Date(),
+    items: [{ name: 'Sapphire & <Gold> "Oval"', price: 900 }], total: 1000, shipping: 100 }
   await mail.sendMail(receiptMessage({ ...receipt, mode: "sandbox" }, env))
   await mail.sendMail(receiptMessage({ ...receipt, mode: "live" }, env))
   assert.deepEqual(sent.map(message => message.to), ["sink@example.test", customer.email])
   assert.deepEqual(sent[0].from, { name: "Vault & Vein", email: "orders@example.test" })
-  assert.deepEqual(Object.keys(sent[0]).sort(), ["from", "subject", "text", "to"])
+  assert.deepEqual(Object.keys(sent[0]).sort(), ["from", "html", "subject", "text", "to"])
   assert.match(sent[0].subject, /^\[Sandbox\]/)
   assert.ok(sent[0].text.includes(order))
+  assert.match(sent[0].html, /Test payment receipt/)
+  assert.match(sent[1].html, /Sapphire &amp; &lt;Gold&gt; &quot;Oval&quot;/)
+  assert.match(sent[1].html, /Total paid/)
+  assert.match(sent[1].html, /1,000\.00/)
+  assert.doesNotMatch(sent[1].html, /Test payment receipt|<Gold>/)
 })

@@ -42,5 +42,8 @@ export async function resetPasswordWithCode(form: FormData) {
 
   await permitAdminAuth("admin-password-reset-verify", recovery)
   const result = await resetAdminPassword(otp, password).catch(() => "unavailable")
-  redirect(result === "changed" ? login + "?result=changed" : recovery + "?result=" + result)
+  if (result !== "changed") redirect(recovery + "?result=" + result)
+
+  const signIn = await signInAdminWithPassword(password).catch(() => "unavailable")
+  redirect(signIn === "signed-in" ? "/vault8@vein@8/verify" : login + "?result=changed")
 }

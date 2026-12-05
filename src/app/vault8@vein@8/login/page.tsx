@@ -18,7 +18,7 @@ export default async function AdminLogin({ searchParams }: PageProps<"/vault8@ve
   return <section className="admin-panel mx-auto max-w-md space-y-6 p-6 sm:p-9">
     <h1>Admin sign-in</h1>
     {adminAuthConfigured ? <>
-      <p>Sign in with your store email and password, then enter your admin PIN.</p>
+      <p>Enter your store email and the password you set for Vault &amp; Vein. Your admin PIN comes next.</p>
       {message && <p role={result === "changed" ? "status" : "alert"}>{message}</p>}
       <form action={signInWithPassword} className="grid gap-4">
         <label className="grid gap-2">Email

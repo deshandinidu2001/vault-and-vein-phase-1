@@ -6,12 +6,17 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
   "preview_urls": false,
+  "vars": { "RECEIPT_EMAIL_FROM": "orders@receipts.vaultvein.com" },
+  "send_email": [{
+    "name": "RECEIPT_EMAIL",
+    "allowed_sender_addresses": ["orders@receipts.vaultvein.com"]
+  }],
   "triggers": { "crons": ["* * * * *"] },
   "observability": { "enabled": true },
   "env": {
     "sandbox": {
       "name": "vault-and-vein-receipts-sandbox",
-      "vars": { "RECEIPT_FROM": "orders@receipts.vaultvein.com" },
+      "vars": { "RECEIPT_EMAIL_FROM": "orders@receipts.vaultvein.com" },
       "send_email": [{
         "name": "RECEIPT_EMAIL",
         "allowed_sender_addresses": ["orders@receipts.vaultvein.com"]

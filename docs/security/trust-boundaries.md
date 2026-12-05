@@ -32,7 +32,7 @@ flowchart TB
 
     SENDER["Scheduled receipt Worker"]
     PIN_HASHER["Private PIN hashing Durable Object"]
-    SMTP["Authenticated SMTP provider"]
+    SMTP["Cloudflare Email Sending or authenticated SMTP"]
     MAIL["Admin email inbox"]
     CLOUDINARY["Cloudinary"]
     PAYHERE["PayHere"]
@@ -88,8 +88,8 @@ The runtime login inherits `vault_store_runtime`. The separate migration owner o
 
 When explicitly enabled, product and cart links send selected public listing IDs to the sandbox checkout. The checkout resolves prices and availability against the separate sandbox Neon database. A maintenance script copies public catalogue fields from production using a read-only transaction. The sandbox uses separate storefront and receipt Workers and preserves independent stock and order records.
 
-The sandbox receipt Worker sends through Cloudflare Email Sending with an allowlisted sender. Its receipt formatting and configured test recipient are shared with the SMTP path. Cloudflare assigns the email Message-ID for binding-based sends.
+Both receipt Workers use Cloudflare Email Sending with an allowlisted sender. The sender uses the verified provider binding or a TLS-authenticated SMTP connection when configured without that binding. Cloudflare assigns the email Message-ID for binding-based sends.
 
-`PayHere → verified notification → Neon paid order + receipt job → scheduled receipt Worker → authenticated SMTP over TLS → buyer mailbox`. The storefront binds each new order to a merchant and environment. The separate Worker holds the sender-only database login and SMTP credentials. Its database functions return a leased paid order’s email, line items, amounts and timestamp. Sandbox mail goes to a configured test mailbox. Messages contain no order-access token, delivery address or card details.
+`PayHere → verified notification → Neon paid order + receipt job → scheduled receipt Worker → email provider → buyer mailbox`. The storefront binds each new order to a merchant and environment. The separate Worker holds the sender-only database login. Its database functions return a leased paid order’s email, line items, amounts and timestamp. Sandbox mail goes to a configured test mailbox. Each receipt includes an HTML and plain-text version with order details. Messages omit order-access tokens, delivery addresses and card details.
 
 The Cloudflare admin Worker delegates scrypt to the private `ADMIN_PIN_HASHER` Durable Object. The storefront sends a fixed-size keyed digest and salt over a binding. The object returns the derived key and stores no PIN material. Deploy `workers/admin-pin/wrangler.jsonc` before deploying the storefront configuration that binds it.

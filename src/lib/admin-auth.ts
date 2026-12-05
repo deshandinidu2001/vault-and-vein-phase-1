@@ -54,12 +54,21 @@ function validProof(name: string, proof: string | undefined, token: string) {
 
 export async function signInAdminWithPassword(password: string) {
   const store = await cookies()
+  const previousToken = store.get(sessionCookie)?.value
   const { data, error } = await auth().signIn.email({ email: storeAdminEmail, password, rememberMe: false })
   if (error?.status === 429) return "limited"
-  if (error && (error.status >= 500 || error.code === "INVALID_ORIGIN")) return "unavailable"
-  if (error || !data?.user) return "invalid"
+  if (error) {
+    const originRejected = error.status === 403 && /\binvalid origin\b/i.test(error.message ?? "")
+    const reason = originRejected ? "origin" : error.code === "invalid_credentials" ? "credentials" : "provider"
+    console.warn("Admin password sign-in rejected", { reason, status: error.status })
+    return error.status >= 500 || reason === "origin" ? "unavailable" : "invalid"
+  }
   const token = store.get(sessionCookie)?.value
-  if (!token || data.user.email.toLowerCase() !== storeAdminEmail || !data.user.emailVerified) {
+  if (!data?.user || !token || token === previousToken) {
+    console.warn("Admin password sign-in returned no fresh session")
+    return "unavailable"
+  }
+  if (data.user.email.toLowerCase() !== storeAdminEmail || data.user.emailVerified !== true) {
     await endAdminSession()
     return "invalid"
   }

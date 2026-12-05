@@ -381,9 +381,9 @@ test("configured checkout, webhook verification, durable messages and admin fulf
   await page.getByLabel("New password", { exact: true }).fill(fixturePassword)
   await page.getByLabel("Confirm new password").fill(fixturePassword)
   await page.getByRole("button", { name: "Save password" }).click()
-  await expect(page.getByRole("status")).toContainText("Password updated")
-  await signInWithPassword(page)
+  await expect(page).toHaveURL(/\/vault8@vein@8\/verify$/)
   await expect(page.getByRole("heading", { name: "Enter admin PIN" })).toBeVisible()
+  expect((await page.context().cookies()).some(cookie => cookie.name === "__Host-vault-admin-pin")).toBe(false)
 })
 
 test("a slow product navigation shows loading feedback", async ({ page }) => {
