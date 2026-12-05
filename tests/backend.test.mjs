@@ -7,6 +7,7 @@ import { asPayHereAmount, checkoutHash, notification } from "../src/lib/payhere.
 import { productInput } from "../src/lib/admin-product.ts"
 import { productPhotoUrl } from "../src/lib/product-photo.ts"
 import { formatPrice } from "../src/lib/pricing.ts"
+import { listSandboxOrders } from "../workers/sandbox-storefront/orders.mjs"
 
 const db = new PGlite()
 const mint = {
@@ -73,6 +74,32 @@ test("runtime checkout uses RLS and cannot write receipts, change totals or alte
       "select * from public.rate_limits", "alter table public.products disable row level security"]) {
       await assert.rejects(db.exec(sql), /permission denied|must be owner/)
     }
+  } finally {
+    await db.exec("reset role")
+  }
+})
+
+test("sandbox order pages use the runtime role and return only test orders and display fields", async () => {
+  const product = await stone()
+  const otherProduct = await stone()
+  const sandbox = await reserve([product.id], undefined, 500, {
+    ...customer, address: "15 Example Road", address_line2: "Apartment 4B", province: "Western", postal_code: "01200",
+  })
+  await event(sandbox, "2")
+  const live = await reserve([otherProduct.id], undefined, 500, { ...customer, payment_mode: "live" })
+  await db.exec("set role vault_store_runtime")
+  try {
+    const [order] = await listSandboxOrders(db, 0, 1)
+    assert.equal(order.id, sandbox.id)
+    assert.equal(order.status, "paid")
+    assert.equal(order.customer.postal_code, "01200")
+    assert.equal(order.customer.address_line2, "Apartment 4B")
+    assert.deepEqual(order.order_items, [{ name: product.name, price_lkr: product.price_lkr }])
+    assert.equal("public_token" in order, false)
+    assert.equal("payment_merchant" in order.customer, false)
+    assert.ok((await listSandboxOrders(db, 0, 21)).every((item) => item.id !== live.id))
+    assert.ok((await listSandboxOrders(db, 1, 21)).every((item) => item.id !== sandbox.id))
+    await assert.rejects(listSandboxOrders(db, 0, 22), /Invalid order page/)
   } finally {
     await db.exec("reset role")
   }
@@ -307,7 +334,7 @@ test("verified payment queues one itemized receipt and isolates sender and merch
   try {
     await deliverNext(db,{sendMail: async message => {
       const result = await mail.sendMail(message)
-      assert.deepEqual(result.envelope.to,["sink@example.test"])
+      assert.deepEqual(result.envelope.to,[customer.email])
       assert.match(message.text,/Mint Stone/)
       assert.ok(message.text.includes(order.id))
       assert.match(message.text,/125,500/)
@@ -378,7 +405,7 @@ test("Cloudflare Email Sending receives only the intended receipt recipient and 
     items: [{ name: 'Sapphire & <Gold> "Oval"', price: 900 }], total: 1000, shipping: 100 }
   await mail.sendMail(receiptMessage({ ...receipt, mode: "sandbox" }, env))
   await mail.sendMail(receiptMessage({ ...receipt, mode: "live" }, env))
-  assert.deepEqual(sent.map(message => message.to), ["sink@example.test", customer.email])
+  assert.deepEqual(sent.map(message => message.to), [customer.email, customer.email])
   assert.deepEqual(sent[0].from, { name: "Vault & Vein", email: "orders@example.test" })
   assert.deepEqual(Object.keys(sent[0]).sort(), ["from", "html", "subject", "text", "to"])
   assert.match(sent[0].subject, /^\[Sandbox\]/)

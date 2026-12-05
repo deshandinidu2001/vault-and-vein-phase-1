@@ -17,7 +17,7 @@ export function receiptMessage(receipt, env) {
   const sender = receiptSender(env)
   const sandbox = receipt.mode === "sandbox"
   if (!sandbox && receipt.mode !== "live") throw new Error("Unknown payment environment")
-  const recipient = mailbox.parse(sandbox ? env.RECEIPT_SANDBOX_TO : receipt.email)
+  const recipient = mailbox.parse(receipt.email)
   return {
     from: { name: "Vault & Vein", address: sender },
     to: { name: "", address: recipient },

@@ -1,6 +1,7 @@
 import { canEditStock, editableStockStatuses } from "@/lib/admin-product"
 import Link from "next/link"
 import { adminIdentity, requireAdminDatabase } from "@/lib/admin-auth"
+import { getAdminSandboxOrders } from "@/lib/admin-sandbox-orders"
 import { formatPrice } from "@/lib/pricing"
 import { readGemCategories } from "@/lib/gem-categories"
 import { checkoutConfig, expireCheckouts } from "@/lib/checkout"
@@ -27,6 +28,11 @@ const results = {
 const card = "admin-panel min-w-0 space-y-3 p-5"
 const date = new Intl.DateTimeFormat("en-LK", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Colombo" })
 const pageSize = 20
+const orderDetails = {
+  first_name: "First name", last_name: "Last name", email: "Email", phone: "Phone",
+  address: "Address line 1", address_line2: "Address line 2", city: "City",
+  province: "Province", postal_code: "Postal code",
+}
 
 function value(value: unknown) {
   if (Array.isArray(value)) return value.join(", ")
@@ -52,33 +58,37 @@ export default async function AdminPage({ searchParams }: PageProps<"/vault8@vei
   const query = await searchParams
   const section = query.view === "categories" ? "filters"
     : query.view === "orders" || query.view === "inbox" || query.view === "filters" ? query.view : "inventory"
+  const sandbox = section === "orders" && query.source === "sandbox"
   const status = stockFilters.find((option) => query.status === option)
   const rawPage = typeof query.page === "string" ? Number(query.page) : 1
   const page = Number.isSafeInteger(rawPage) && rawPage >= 1 && rawPage <= 10000 ? rawPage : 1
   const offset = (page - 1) * pageSize
-  function nav(panel: string, pageNumber = 1, filter?: string) {
+  function nav(panel: string, pageNumber = 1, filter?: string, sandboxOrders = false) {
     const params = new URLSearchParams({ view: panel })
     if (pageNumber > 1) params.set("page", String(pageNumber))
     if (panel === "inventory" && filter) params.set("status", filter)
+    if (panel === "orders" && sandboxOrders) params.set("source", "sandbox")
     return "/vault8@vein@8?" + params
   }
   const result = typeof query.result === "string" && Object.hasOwn(results, query.result) ? results[query.result as keyof typeof results] : null
 
   const [categories] = await Promise.all([
     section === "inventory" || section === "filters" ? readGemCategories(db) : [],
-    section === "inventory" || section === "orders" ? expireCheckouts(db) : null,
+    section === "inventory" || (section === "orders" && !sandbox) ? expireCheckouts(db) : null,
   ])
   const categoryNames = new Map(categories.map((category) => [category.slug, category]))
-  const payment = section === "orders" ? checkoutConfig() : null
+  const payment = section === "orders" && !sandbox ? checkoutConfig() : null
 
   const filterConfig = section === "filters" ? await getStoneOptions(categories) : null
   const paging = { skip: offset, take: pageSize + 1 }
+  const sandboxRecords = sandbox ? await getAdminSandboxOrders(offset, paging.take) : null
   const records = section === "inventory"
     ? await db.product.findMany({
       ...paging, where: { archived_at: null, is_sample: false, status }, orderBy: [{ name: "asc" }, { id: "asc" }],
       select: { id: true, slug: true, name: true, gem_type: true, status: true, price_lkr: true,
         is_published: true, image_url: true },
     })
+    : sandbox ? sandboxRecords ?? []
     : section === "orders" ? await db.order.findMany({
       ...paging, orderBy: [{ created_at: "desc" }, { id: "asc" }],
       select: { id: true, status: true, total_lkr: true, shipping_lkr: true, customer: true,
@@ -111,7 +121,12 @@ export default async function AdminPage({ searchParams }: PageProps<"/vault8@vei
       {[undefined, ...stockFilters].map((filter) => <Link key={filter ?? "all"} href={nav(section, 1, filter)}
         aria-current={status === filter ? "page" : undefined}>{filter ?? "All listings"}</Link>)}
     </nav>}
-    {section === "orders" && <section className="admin-panel space-y-2 p-5" aria-labelledby="admin-checkout">
+    {section === "orders" && <nav aria-label="Order source" className="admin-filters">
+      <Link href={nav("orders")} prefetch={false} aria-current={!sandbox ? "page" : undefined}>Live orders</Link>
+      <Link href={nav("orders", 1, undefined, true)} prefetch={false} aria-current={sandbox ? "page" : undefined}>Sandbox orders</Link>
+    </nav>}
+    {sandbox && <p className="admin-muted text-sm">Test orders from sandbox.vaultvein.com. No payment is collected and no order is shipped.</p>}
+    {section === "orders" && !sandbox && <section className="admin-panel space-y-2 p-5" aria-labelledby="admin-checkout">
       <h3 id="admin-checkout" className="text-2xl">Online checkout</h3>
       {payment ? <p>PayHere is configured in {payment.mode} mode.</p> : <>
         <p>PayHere setup is pending. Add your payment settings to the server environment and restart the application.</p>
@@ -119,6 +134,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/vault8@vei
       </>}
     </section>}
     {filterConfig ? <AdminShopFilters {...filterConfig} />
+      : sandbox && !sandboxRecords ? <p className="admin-panel p-5" role="status">Sandbox orders are temporarily unavailable. Try refreshing this page.</p>
       : rows.length === 0 ? <p className="admin-panel p-5">No {section === "inventory" ? "listings" : section === "orders" ? "orders" : "messages"} on this page.</p> :
       <ul className="admin-ledger">
         {rows.map((row) => {
@@ -167,8 +183,8 @@ export default async function AdminPage({ searchParams }: PageProps<"/vault8@vei
               {row.order_items.map(({ name, price_lkr }, i) => <li key={i}>{name} · {formatPrice(price_lkr, "LKR")}</li>)}
               <li>Delivery · {formatPrice(row.shipping_lkr, "LKR")}</li>
             </ul>
-            <Details record={row.customer} labels={{ first_name: "First name", last_name: "Last name", email: "Email", phone: "Phone", address: "Address", city: "City" }} />
-            {row.status === "paid" && <form action={shipOrder.bind(null, row.id)}>
+            <Details record={row.customer} labels={orderDetails} />
+            {!sandbox && row.status === "paid" && <form action={shipOrder.bind(null, row.id)}>
               <button type="submit" className="admin-button">Mark as shipped</button>
             </form>}
           </li>
@@ -184,8 +200,8 @@ export default async function AdminPage({ searchParams }: PageProps<"/vault8@vei
         })}
       </ul>}
     {(page > 1 || records.length > pageSize) && <nav className="flex gap-3" aria-label="Admin result pages">
-      {page > 1 && <Link className="admin-button" href={nav(section, page - 1, status)} prefetch={false}>Previous page</Link>}
-      {page < 10000 && records.length > pageSize && <Link className="admin-button" href={nav(section, page + 1, status)} prefetch={false}>Next page</Link>}
+      {page > 1 && <Link className="admin-button" href={nav(section, page - 1, status, sandbox)} prefetch={false}>Previous page</Link>}
+      {page < 10000 && records.length > pageSize && <Link className="admin-button" href={nav(section, page + 1, status, sandbox)} prefetch={false}>Next page</Link>}
     </nav>}
     </section>
   </div>

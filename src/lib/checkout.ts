@@ -2,6 +2,7 @@ import "server-only"
 import { z } from "zod"
 import { backendConfigured, database } from "./backend"
 import { asPayHereAmount, checkoutHash, payhereEndpoints } from "./payhere"
+import { postalCodePattern, sriLankanProvinces } from "./checkout-address"
 
 export const checkoutItemIds = z.array(z.uuid()).min(1).max(12)
   .refine((ids) => new Set(ids).size === ids.length)
@@ -11,10 +12,13 @@ export const checkoutInput = z.object({
   ids: checkoutItemIds,
   first_name: z.string().trim().min(1).max(80),
   last_name: z.string().trim().min(1).max(80),
-  email: z.email().max(254),
+  email: z.string().trim().pipe(z.email().max(254)),
   phone: z.string().trim().regex(/^\+?[0-9 ()-]{7,24}$/).refine((phone) => phone.replace(/\D/g, "").length >= 7),
   address: z.string().trim().min(5).max(200),
+  address_line2: z.string().trim().max(100).transform((line) => line || undefined).optional(),
   city: z.string().trim().min(1).max(100),
+  province: z.enum(sriLankanProvinces).optional(),
+  postal_code: z.string().trim().regex(new RegExp("^" + postalCodePattern + "$")).optional(),
 })
 
 export function checkoutConfig() {
@@ -59,7 +63,12 @@ export function paymentForm(config: Config, customer: Customer, order: CheckoutO
     endpoint: config.endpoint,
     amount: order.total_lkr,
     fields: {
-      ...customer,
+      first_name: customer.first_name,
+      last_name: customer.last_name,
+      email: customer.email,
+      phone: customer.phone,
+      address: [customer.address, customer.address_line2].filter(Boolean).join(", "),
+      city: customer.city,
       country: "Sri Lanka",
       merchant_id: config.merchant,
       return_url: config.origin + returnPath,

@@ -31,6 +31,8 @@ flowchart TB
     end
 
     SENDER["Scheduled receipt Worker"]
+    SANDBOX_ORDERS["Sandbox Worker · private Orders entrypoint"]
+    SANDBOX_DB[("Sandbox Postgres")]
     PIN_HASHER["Private PIN hashing Durable Object"]
     SMTP["Cloudflare Email Sending or authenticated SMTP"]
     MAIL["Admin email inbox"]
@@ -55,6 +57,8 @@ flowchart TB
     SENDER -->|"F12 · receipt over TLS"| SMTP
     SMTP -->|"Payment receipt"| BUYER
     AUTH <-->|"F13 · PIN hash derivation over private binding"| PIN_HASHER
+    ADMIN <-->|"F14 · paginated sandbox order details"| SANDBOX_ORDERS
+    SANDBOX_ORDERS -->|"F14 · read-only sandbox order query"| SANDBOX_DB
 
     style CLIENT stroke-dasharray: 5 4
     style APP stroke-dasharray: 5 4
@@ -71,8 +75,9 @@ flowchart TB
 | **B3 · Next.js ↔ Neon Postgres** | F5 | Server-only database credentials are used by Prisma. SQL functions enforce stock holds and apply payment events. Migrations enable row-level security on store tables and restrict public execution of sensitive functions. The live runtime role and grants depend on deployment configuration. |
 | **B4 · Next.js and admin browser ↔ identity services** | F4 | Managed Better Auth validates the password, changes or resets it, and sends email codes. The app checks each privileged request against the live Neon session and verifies PIN setup and reset codes through Neon. |
 | **B5 · Application and browsers ↔ Cloudinary** | F6–F7 | The server sends validated image uploads using server-only Cloudinary credentials and stores approved image references. Browsers fetch public product photos from the CDN. |
-| **B6 · Browser and application ↔ PayHere** | F2, F8–F9 | The shopper submits a signed LKR form with order and delivery details and enters card details at PayHere. The return or cancel flow shows status. A verified server notification authorizes a payment state transition. |
+| **B6 · Browser and application ↔ PayHere** | F2, F8–F9 | The shopper submits a signed LKR form with order and contact details, city, country and the combined address lines. Province and postal code are kept in the order snapshot for delivery. Card details are entered at PayHere. A verified server notification authorizes a payment state transition. |
 | **B7 · Application ↔ exchange-rate feed** | F10 | The server fetches a public USD/LKR rate from fixed HTTPS endpoints without sending shopper or order data. The rate is used for display estimates. The database determines checkout totals from LKR prices. |
+| **B8 · Live admin ↔ sandbox Worker** | F14 | The live Worker checks the admin session and PIN before using a private service binding. The entrypoint queries the separate sandbox database and returns selected fields for display. It exposes no order tokens, merchant fields or mutation methods. |
 
 ### Code references
 
@@ -90,6 +95,6 @@ When explicitly enabled, product and cart links send selected public listing IDs
 
 Both receipt Workers use Cloudflare Email Sending with an allowlisted sender. The sender uses the verified provider binding or a TLS-authenticated SMTP connection when configured without that binding. Cloudflare assigns the email Message-ID for binding-based sends.
 
-`PayHere → verified notification → Neon paid order + receipt job → scheduled receipt Worker → email provider → buyer mailbox`. The storefront binds each new order to a merchant and environment. The separate Worker holds the sender-only database login. Its database functions return a leased paid order’s email, line items, amounts and timestamp. Sandbox mail goes to a configured test mailbox. Each receipt includes an HTML and plain-text version with order details. Messages omit order-access tokens, delivery addresses and card details.
+`PayHere → verified notification → Neon paid order + receipt job → scheduled receipt Worker → email provider → buyer mailbox`. The storefront binds each new order to a merchant and environment. The separate Worker holds the sender-only database login. Its database functions return a leased paid order’s email, line items, amounts and timestamp. Both modes use the checkout email saved in the order snapshot. Cloudflare Workers Free accepts verified destination addresses. Each receipt includes an HTML and plain-text version with order details. Messages omit order-access tokens, delivery addresses and card details.
 
 The Cloudflare admin Worker delegates scrypt to the private `ADMIN_PIN_HASHER` Durable Object. The storefront sends a fixed-size keyed digest and salt over a binding. The object returns the derived key and stores no PIN material. Deploy `workers/admin-pin/wrangler.jsonc` before deploying the storefront configuration that binds it.

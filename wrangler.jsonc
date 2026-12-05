@@ -20,6 +20,11 @@
     {
       "binding": "WORKER_SELF_REFERENCE",
       "service": "vault-and-vein-phase-1"
+    },
+    {
+      "binding": "SANDBOX_ORDERS",
+      "service": "vault-and-vein-payhere-sandbox",
+      "entrypoint": "SandboxOrders"
     }
   ],
   "durable_objects": {

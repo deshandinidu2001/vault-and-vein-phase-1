@@ -67,8 +67,10 @@ test("configured checkout, webhook verification, durable messages and admin fulf
   })
   for (const [label, value] of [
     ["First name", "Test"], ["Last name", "Buyer"], ["Email", "checkout@example.test"],
-    ["Phone", "+94 77 123 4567"], ["Street address", "15 Example Road"], ["City", "Colombo"],
+    ["Phone", "+94 77 123 4567"], ["Address line 1", "15 Example Road"],
+    ["Address line 2 (optional)", "Apartment 4B"], ["City", "Colombo"], ["Postal code", "01200"],
   ]) await page.getByLabel(label, { exact: true }).fill(value)
+  await page.getByRole("combobox", { name: "Province", exact: true }).selectOption("Western")
   await page.getByRole("button", { name: "Reserve for payment" }).click()
   await expect(page.getByRole("heading", { name: "Your stones are reserved" })).toBeVisible()
   await expect(page.getByText("LKR 125,500", { exact: true })).toBeVisible()
@@ -85,6 +87,11 @@ test("configured checkout, webhook verification, durable messages and admin fulf
   const orderId = fields.get("order_id")!
   const amount = fields.get("amount")!
   expect(amount).toBe("125500.00")
+  expect(fields.get("email")).toBe("checkout@example.test")
+  expect(fields.get("address")).toBe("15 Example Road, Apartment 4B")
+  expect(fields.get("country")).toBe("Sri Lanka")
+  expect(fields.has("province")).toBe(false)
+  expect(fields.has("postal_code")).toBe(false)
   expect(fields.get("return_url")).toBe(canonicalOrigin + returnPath)
   expect(fields.get("notify_url")).toBe(canonicalOrigin + "/api/payhere/notify")
   const md5 = (value: string) => createHash("md5").update(value).digest("hex").toUpperCase()
@@ -189,6 +196,14 @@ test("configured checkout, webhook verification, durable messages and admin fulf
   await page.getByRole("link", { name: "Orders", exact: true }).click()
   await expect(page.getByRole("region", { name: "Online checkout" })).toContainText("PayHere is configured in sandbox mode.")
   await expect(page.getByText("checkout@example.test")).toBeVisible()
+  await expect(page.getByText("Apartment 4B", { exact: true })).toBeVisible()
+  await expect(page.getByText("Western", { exact: true })).toBeVisible()
+  await expect(page.getByText("01200", { exact: true })).toBeVisible()
+  await page.getByRole("link", { name: "Sandbox orders" }).click()
+  await expect(page.getByText("Sandbox orders are temporarily unavailable. Try refreshing this page.")).toBeVisible()
+  await expect(page.getByText("checkout@example.test")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Mark as shipped" })).toHaveCount(0)
+  await page.getByRole("link", { name: "Live orders" }).click()
   await page.getByRole("button", { name: "Mark as shipped" }).click()
   await expect(page.getByRole("heading", { name: "shipped order", exact: false })).toBeVisible()
   await page.getByRole("link", { name: "Inbox", exact: true }).click()

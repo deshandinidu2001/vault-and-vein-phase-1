@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useRef, useState, type FormEvent } from "react"
 import { useCart } from "@/store/cart"
 import { formatPrice } from "@/lib/pricing"
+import { postalCodePattern, sriLankanProvinces } from "@/lib/checkout-address"
 
 type Prepared = {
   endpoint: string
@@ -15,9 +16,11 @@ const details = [
   { name: "last_name", label: "Last name", autoComplete: "family-name", maxLength: 80 },
   { name: "email", label: "Email", autoComplete: "email", maxLength: 254, type: "email" },
   { name: "phone", label: "Phone", autoComplete: "tel", maxLength: 24, minLength: 7, type: "tel" },
-  { name: "address", label: "Street address", autoComplete: "street-address", maxLength: 200, minLength: 5 },
+  { name: "address", label: "Address line 1", autoComplete: "address-line1", maxLength: 200, minLength: 5 },
+  { name: "address_line2", label: "Address line 2 (optional)", autoComplete: "address-line2", maxLength: 100, required: false },
   { name: "city", label: "City", autoComplete: "address-level2", maxLength: 100 },
 ]
+const inputClass = "min-h-11 rounded-lg border border-input bg-background px-3 font-normal"
 
 export function CheckoutForm({ shipping, sandbox, itemId, testItems }: {
   shipping: number
@@ -84,13 +87,26 @@ export function CheckoutForm({ shipping, sandbox, itemId, testItems }: {
   return <form className="mt-8 grid max-w-2xl gap-5" onSubmit={reserve}>
     <p>{sandbox ? "Use a PayHere test card and sample delivery details. No payment will be collected or order shipped." : "Delivery within Sri Lanka."}</p>
     <div className="grid gap-4 sm:grid-cols-2">
-      {details.map(({ name, label, autoComplete, type = "text", ...limits }) => (
+      {details.map(({ name, label, autoComplete, type = "text", required = true, ...limits }) => (
         <label key={name} className="grid gap-2 text-sm font-semibold">
           {label}
-          <input className="min-h-11 rounded-lg border border-input bg-background px-3 font-normal" name={name} type={type}
-            autoComplete={autoComplete} required {...limits} />
+          <input className={inputClass} name={name} type={type}
+            autoComplete={autoComplete} required={required} {...limits} />
         </label>
       ))}
+      <label className="grid gap-2 text-sm font-semibold">
+        Province
+        <select className={inputClass} name="province" autoComplete="address-level1" defaultValue="" required>
+          <option value="" disabled>Select a province</option>
+          {sriLankanProvinces.map((province) => <option key={province}>{province}</option>)}
+        </select>
+      </label>
+      <label className="grid gap-2 text-sm font-semibold">
+        Postal code
+        <input className={inputClass} name="postal_code" autoComplete="postal-code"
+          inputMode="numeric" pattern={postalCodePattern} maxLength={5} required />
+      </label>
+      <p className="self-end text-sm">Country · Sri Lanka</p>
     </div>
     <dl className="grid grid-cols-[1fr_auto] gap-2 border-t border-border pt-4">
       {items.map((item) => <div key={item.id} className="contents"><dt>{item.name}</dt><dd>{formatPrice(item.price_lkr, "LKR")}</dd></div>)}

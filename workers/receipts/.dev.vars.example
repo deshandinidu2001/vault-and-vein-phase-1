@@ -1,7 +1,6 @@
 # Copy to .dev.vars for this receipt Worker only. Set encrypted secrets for deployment.
 RECEIPT_DATABASE_URL=
 RECEIPT_FROM=
-RECEIPT_SANDBOX_TO=
 SMTP_HOST=
 # Implicit TLS on 465, or required STARTTLS on 587.
 SMTP_PORT=465
