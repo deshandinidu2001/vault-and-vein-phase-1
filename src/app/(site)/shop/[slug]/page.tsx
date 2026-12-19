@@ -88,11 +88,7 @@ export default async function StoneDetail({ params }: Props) {
             <span className="text-2xl font-semibold text-emerald"><StonePrice lkr={stone.price_lkr} both /></span>
             <UsdRateNote />
           </>}
-          <ProductActions
-            stone={stone}
-            paymentsEnabled={Boolean(payment)}
-            showSandboxCheckout={!payment && process.env.SHOW_PAYHERE_SANDBOX_CHECKOUT === "1"}
-          />
+          <ProductActions stone={stone} paymentsEnabled={Boolean(payment)} />
         </div>
       </div>
     </div>

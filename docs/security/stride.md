@@ -41,7 +41,7 @@ The runtime login inherits `vault_store_runtime`. The separate migration owner o
 
 ### Payment receipts
 
-The optional storefront links pass public listing IDs to a separate sandbox Worker. The sandbox database prices the test order using its own catalogue snapshot. A sandbox notification can affect only that database, and its receipt Worker uses a dedicated sender login there. The public origin rejects sandbox checkout configuration to protect production stock from test orders.
+Test checkout starts on the separate sandbox storefront. The sandbox database prices the test order using its own catalogue snapshot. A sandbox notification can affect only that database, and its receipt Worker uses a dedicated sender login there. The production origin rejects sandbox checkout configuration to protect live stock from test orders.
 
 The Cloudflare Email Sending binding is limited to the configured sender address. On Workers Free, Cloudflare accepts verified destinations only. The sender records successful provider acceptance through the existing receipt lease.
 

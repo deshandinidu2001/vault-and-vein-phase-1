@@ -28,6 +28,7 @@ test("configured checkout, webhook verification, durable messages and admin fulf
   await page.goto("/checkout?" + new URLSearchParams({ testItem: mirrorItem }))
   await expect(page.getByText("Fixture Sapphire", { exact: true })).toBeVisible()
   await expect(page.getByRole("button", { name: "Reserve for payment" })).toBeVisible()
+  await expect(page.getByText("Use a PayHere test card", { exact: false })).toHaveCount(0)
   const duplicate = new URLSearchParams([["testItem", mirrorItem], ["testItem", mirrorItem]])
   await page.goto("/checkout?" + duplicate)
   await expect(page.getByText("One or more selected stones are unavailable in the sandbox.", { exact: false })).toBeVisible()

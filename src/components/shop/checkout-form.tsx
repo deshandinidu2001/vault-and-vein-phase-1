@@ -85,7 +85,7 @@ export function CheckoutForm({ shipping, sandbox, itemId, testItems }: {
   }
 
   return <form className="mt-8 grid max-w-2xl gap-5" onSubmit={reserve}>
-    <p>{sandbox ? "Use a PayHere test card and sample delivery details. No payment will be collected or order shipped." : "Delivery within Sri Lanka."}</p>
+    {!sandbox && <p>Delivery within Sri Lanka.</p>}
     <div className="grid gap-4 sm:grid-cols-2">
       {details.map(({ name, label, autoComplete, type = "text", required = true, ...limits }) => (
         <label key={name} className="grid gap-2 text-sm font-semibold">

@@ -36,10 +36,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
       <div className="site-page-surface">{children}</div>
       <Suspense fallback={null}><Footer /></Suspense>
     </div>
-    <StoreOverlays
-      paymentsEnabled={Boolean(payment)}
-      showSandboxCheckout={!payment && process.env.SHOW_PAYHERE_SANDBOX_CHECKOUT === "1"}
-    />
+    <StoreOverlays paymentsEnabled={Boolean(payment)} />
     <Toaster theme="light" position="bottom-center" />
   </>
 }

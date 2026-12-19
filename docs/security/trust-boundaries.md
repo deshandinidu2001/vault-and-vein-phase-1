@@ -91,7 +91,7 @@ The runtime login inherits `vault_store_runtime`. The separate migration owner o
 
 ### Payment receipt delivery
 
-When explicitly enabled, product and cart links send selected public listing IDs to the sandbox checkout. The checkout resolves prices and availability against the separate sandbox Neon database. A maintenance script copies public catalogue fields from production using a read-only transaction. The sandbox uses separate storefront and receipt Workers and preserves independent stock and order records.
+Shoppers start test checkout directly on the sandbox storefront. Its checkout resolves prices and availability against the separate sandbox Neon database. A maintenance script copies public catalogue fields from production using a read-only transaction. The sandbox uses separate storefront and receipt Workers and preserves independent stock and order records.
 
 Both receipt Workers use Cloudflare Email Sending with an allowlisted sender. The sender uses the verified provider binding or a TLS-authenticated SMTP connection when configured without that binding. Cloudflare assigns the email Message-ID for binding-based sends.
 
